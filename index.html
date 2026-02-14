@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Industrial AGV · Working A* Demo</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            background: #0d1117;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .header {
+            background: #161b22;
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+            border: 1px solid #30363d;
+        }
+        h1 {
+            color: #58a6ff;
+            font-size: 24px;
+            margin: 0;
+        }
+        .subtitle {
+            color: #8b949e;
+            font-size: 14px;
+            margin-top: 8px;
+        }
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin: 15px 0;
+            flex-wrap: wrap;
+        }
+        .btn {
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: none;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: 0.2s;
+        }
+        .btn-primary {
+            background: #238636;
+            color: white;
+        }
+        .btn-primary:hover {
+            background: #2ea043;
+        }
+        .btn-secondary {
+            background: #21262d;
+            color: #c9d1d9;
+            border: 1px solid #30363d;
+        }
+        .btn-secondary:hover {
+            background: #30363d;
+        }
+        .btn-danger {
+            background: #da3633;
+            color: white;
+        }
+        .btn-danger:hover {
+            background: #f85149;
+        }
+        .metrics-panel {
+            background: #161b22;
+            border-radius: 12px;
+            padding: 20px;
+            margin: 20px 0;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            border: 1px solid #30363d;
+        }
+        .metric {
+            background: #0d1117;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #58a6ff;
+        }
+        .metric-label {
+            color: #8b949e;
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+        .metric-value {
+            color: #c9d1d9;
+            font-size: 28px;
+            font-weight: 600;
+        }
+        .grid-wrapper {
+            background: #161b22;
+            border-radius: 16px;
+            padding: 20px;
+            border: 1px solid #30363d;
+            overflow-x: auto;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(20, 40px);
+            grid-template-rows: repeat(20, 40px);
+            gap: 2px;
+            justify-content: center;
+            margin: 0 auto;
+            width: fit-content;
+        }
+        .cell {
+            width: 40px;
+            height: 40px;
+            background: #21262d;
+            border: 1px solid #30363d;
+            border-radius: 4px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 12px;
+            transition: 0.1s;
+        }
+        .cell:hover {
+            background: #30363d;
+            transform: scale(1.05);
+        }
+        .cell.start {
+            background: #238636 !important;
+            border-color: #3fb950;
+        }
+        .cell.goal {
+            background: #da3633 !important;
+            border-color: #f85149;
+        }
+        .cell.obstacle {
+            background: #3d3d3d !important;
+            border-color: #6e6e6e;
+            background-image: repeating-linear-gradient(45deg, #4a4a4a 0px, #4a4a4a 2px, #3d3d3d 2px, #3d3d3d 6px);
+        }
+        .cell.explored {
+            background: #1f6feb !important;
+            opacity: 0.7;
+        }
+        .cell.frontier {
+            background: #f0883e !important;
+            animation: pulse 1s infinite;
+        }
+        .cell.path {
+            background: #f0e53e !important;
+            border-color: #f0e53e;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        .legend {
+            display: flex;
+            gap: 20px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #8b949e;
+        }
+        .legend-color {
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+        }
+        .status {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 8px;
+            padding: 12px 20px;
+            color: #8b949e;
+            margin-top: 15px;
+        }
+        .status span {
+            color: #58a6ff;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1><i class="fa-solid fa-robot" style="color: #58a6ff;"></i> Industrial AGV · A* Pathfinding Demo</h1>
+            <div class="subtitle">
+                <i class="fa-regular fa-hand-pointer"></i> Click: 1st = START (green) | 2nd = GOAL (red) | 3rd+ = OBSTACLES (gray)<br>
+                <i class="fa-regular fa-eye"></i> Orange = Frontier (waiting) | Blue = Explored | Yellow = Final Path
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="btn btn-primary" id="startBtn"><i class="fa-solid fa-play"></i> Start A*</button>
+            <button class="btn btn-secondary" id="stepBtn"><i class="fa-solid fa-forward-step"></i> Step</button>
+            <button class="btn btn-secondary" id="resetBtn"><i class="fa-solid fa-rotate-left"></i> Reset Grid</button>
+            <button class="btn btn-secondary" id="clearBtn"><i class="fa-regular fa-trash-can"></i> Clear Paths</button>
+        </div>
+
+        <div class="metrics-panel">
+            <div class="metric">
+                <div class="metric-label">Explored Nodes</div>
+                <div class="metric-value" id="exploredCount">0</div>
+            </div>
+            <div class="metric">
+                <div class="metric-label">Frontier Size</div>
+                <div class="metric-value" id="frontierCount">0</div>
+            </div>
+            <div class="metric">
+                <div class="metric-label">Path Length</div>
+                <div class="metric-value" id="pathLength">0</div>
+            </div>
+            <div class="metric">
+                <div class="metric-label">Status</div>
+                <div class="metric-value" id="status">Idle</div>
+            </div>
+        </div>
+
+        <div class="grid-wrapper">
+            <div class="grid" id="grid"></div>
+        </div>
+
+        <div class="legend">
+            <div class="legend-item"><span class="legend-color" style="background: #238636;"></span> Start</div>
+            <div class="legend-item"><span class="legend-color" style="background: #da3633;"></span> Goal</div>
+            <div class="legend-item"><span class="legend-color" style="background: #3d3d3d;"></span> Obstacle</div>
+            <div class="legend-item"><span class="legend-color" style="background: #1f6feb;"></span> Explored</div>
+            <div class="legend-item"><span class="legend-color" style="background: #f0883e;"></span> Frontier</div>
+            <div class="legend-item"><span class="legend-color" style="background: #f0e53e;"></span> Path</div>
+        </div>
+
+        <div class="status" id="statusMessage">
+            <i class="fa-regular fa-circle-info"></i> <span>Ready:</span> Click on the grid to set START point
+        </div>
+    </div>
+
+    <script>
+        const ROWS = 20;
+        const COLS = 20;
+        let grid = [];
+        let startNode = null;
+        let goalNode = null;
+        let openSet = [];
+        let closedSet = [];
+        let searchActive = false;
+        let animationInterval = null;
+        
+        const gridElement = document.getElementById('grid');
+        
+        // Initialize grid
+        function initGrid() {
+            gridElement.innerHTML = '';
+            grid = [];
+            startNode = null;
+            goalNode = null;
+            openSet = [];
+            closedSet = [];
+            searchActive = false;
+            if (animationInterval) clearInterval(animationInterval);
+            
+            // Create industrial obstacle pattern
+            for (let r = 0; r < ROWS; r++) {
+                let row = [];
+                for (let c = 0; c < COLS; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.dataset.row = r;
+                    cell.dataset.col = c;
+                    
+                    // Add industrial obstacles (machines, racks)
+                    let isObstacle = false;
+                    // Machine shop area
+                    if ((r >= 2 && r <= 5 && c >= 2 && c <= 5) ||      // CNC machines
+                        (r >= 3 && r <= 6 && c >= 14 && c <= 17) ||    // Assembly line
+                        (r >= 12 && r <= 15 && c >= 4 && c <= 7) ||    // Storage racks
+                        (r >= 14 && r <= 17 && c >= 13 && c <= 16) ||  // Packaging area
+                        (r === 8 && c >= 8 && c <= 10) ||              // Workstation
+                        (c === 10 && r >= 5 && r <= 8)) {              // Conveyor
+                        isObstacle = true;
+                    }
+                    
+                    if (isObstacle) {
+                        cell.classList.add('obstacle');
+                    }
+                    
+                    cell.addEventListener('click', () => handleCellClick(r, c));
+                    gridElement.appendChild(cell);
+                    
+                    row.push({
+                        row: r,
+                        col: c,
+                        element: cell,
+                        isObstacle: isObstacle,
+                        g: 0,
+                        h: 0,
+                        f: 0,
+                        parent: null
+                    });
+                }
+                grid.push(row);
+            }
+            updateStatus('Click to set START point', '#58a6ff');
+            updateMetrics();
+        }
+        
+        // Handle cell clicks
+        function handleCellClick(r, c) {
+            if (searchActive) {
+                updateStatus('Stop the search first!', '#f85149');
+                return;
+            }
+            
+            const node = grid[r][c];
+            
+            if (node.isObstacle) {
+                updateStatus('Cannot place on obstacle', '#f85149');
+                return;
+            }
+            
+            if (!startNode) {
+                // Set start
+                if (startNode) {
+                    startNode.element.classList.remove('start');
+                }
+                startNode = node;
+                node.element.classList.add('start');
+                updateStatus('Start set! Now click GOAL (red)', '#3fb950');
+            } else if (!goalNode && node !== startNode) {
+                // Set goal
+                goalNode = node;
+                node.element.classList.add('goal');
+                updateStatus('Goal set! Click "Start A*" to begin', '#3fb950');
+            } else if (node !== startNode && node !== goalNode) {
+                // Toggle obstacle
+                node.isObstacle = !node.isObstacle;
+                if (node.isObstacle) {
+                    node.element.classList.add('obstacle');
+                } else {
+                    node.element.classList.remove('obstacle');
+                }
+            }
+        }
+        
+        // Heuristic (Manhattan distance)
+        function heuristic(a, b) {
+            return Math.abs(a.row - b.row) + Math.abs(a.col - b.col);
+        }
+        
+        // Get neighbors
+        function getNeighbors(node) {
+            const neighbors = [];
+            const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
+            
+            for (let [dr, dc] of dirs) {
+                const r = node.row + dr;
+                const c = node.col + dc;
+                if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
+                    neighbors.push(grid[r][c]);
+                }
+            }
+            return neighbors;
+        }
+        
+        // A* step
+        function astarStep() {
+            if (!searchActive) return false;
+            if (!startNode || !goalNode) {
+                stopSearch();
+                return false;
+            }
+            
+            if (openSet.length === 0) {
+                updateStatus('No path found!', '#f85149');
+                stopSearch();
+                return false;
+            }
+            
+            // Sort openSet by f-cost
+            openSet.sort((a, b) => a.f - b.f);
+            
+            // Get current node with lowest f-cost
+            let current = openSet.shift();
+            
+            // Check if already in closed set
+            if (closedSet.includes(current)) {
+                return true;
+            }
+            
+            // Add to closed set
+            closedSet.push(current);
+            
+            // Visualize explored node
+            if (current !== startNode && current !== goalNode && !current.isObstacle) {
+                current.element.classList.add('explored');
+            }
+            
+            // Check if goal reached
+            if (current === goalNode) {
+                reconstructPath(current);
+                updateStatus('Path found!', '#3fb950');
+                stopSearch();
+                return false;
+            }
+            
+            // Explore neighbors
+            for (let neighbor of getNeighbors(current)) {
+                if (neighbor.isObstacle || closedSet.includes(neighbor)) {
+                    continue;
+                }
+                
+                let tentativeG = current.g + 1;
+                
+                if (!openSet.includes(neighbor)) {
+                    neighbor.g = tentativeG;
+                    neighbor.h = heuristic(neighbor, goalNode);
+                    neighbor.f = neighbor.g + neighbor.h;
+                    neighbor.parent = current;
+                    openSet.push(neighbor);
+                    
+                    // Visualize frontier
+                    if (neighbor !== startNode && neighbor !== goalNode && !neighbor.isObstacle) {
+                        neighbor.element.classList.add('frontier');
+                    }
+                } else if (tentativeG < neighbor.g) {
+                    neighbor.g = tentativeG;
+                    neighbor.f = neighbor.g + neighbor.h;
+                    neighbor.parent = current;
+                }
+            }
+            
+            // Remove frontier class from current
+            current.element.classList.remove('frontier');
+            
+            updateMetrics();
+            return true;
+        }
+        
+        // Reconstruct and highlight path
+        function reconstructPath(node) {
+            let length = 0;
+            let current = node;
+            
+            while (current.parent) {
+                if (current !== goalNode && current !== startNode) {
+                    current.element.classList.remove('explored', 'frontier');
+                    current.element.classList.add('path');
+                }
+                current = current.parent;
+                length++;
+            }
+            
+            document.getElementById('pathLength').textContent = length;
+        }
+        
+        // Start continuous A*
+        function startSearch() {
+            if (!startNode || !goalNode) {
+                updateStatus('Set both START and GOAL first!', '#f85149');
+                return;
+            }
+            
+            // Reset search state
+            resetSearch();
+            
+            searchActive = true;
+            
+            // Initialize start node
+            startNode.g = 0;
+            startNode.h = heuristic(startNode, goalNode);
+            startNode.f = startNode.h;
+            startNode.parent = null;
+            
+            openSet = [startNode];
+            closedSet = [];
+            
+            updateStatus('Searching...', '#58a6ff');
+            updateMetrics();
+            
+            // Run animation
+            if (animationInterval) clearInterval(animationInterval);
+            animationInterval = setInterval(() => {
+                if (!astarStep()) {
+                    clearInterval(animationInterval);
+                    animationInterval = null;
+                }
+            }, 100);
+        }
+        
+        // Step one node
+        function stepSearch() {
+            if (!startNode || !goalNode) {
+                updateStatus('Set both START and GOAL first!', '#f85149');
+                return;
+            }
+            
+            if (!searchActive) {
+                // Initialize new search
+                resetSearch();
+                searchActive = true;
+                startNode.g = 0;
+                startNode.h = heuristic(startNode, goalNode);
+                startNode.f = startNode.h;
+                openSet = [startNode];
+                closedSet = [];
+                updateStatus('Step mode', '#58a6ff');
+            }
+            
+            astarStep();
+            updateMetrics();
+        }
+        
+        // Reset search (keep obstacles)
+        function resetSearch() {
+            searchActive = false;
+            if (animationInterval) {
+                clearInterval(animationInterval);
+                animationInterval = null;
+            }
+            
+            openSet = [];
+            closedSet = [];
+            
+            // Reset node colors (keep start/goal/obstacle)
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const node = grid[r][c];
+                    node.g = 0;
+                    node.h = 0;
+                    node.f = 0;
+                    node.parent = null;
+                    
+                    if (node === startNode) {
+                        node.element.className = 'cell start';
+                    } else if (node === goalNode) {
+                        node.element.className = 'cell goal';
+                    } else if (node.isObstacle) {
+                        node.element.className = 'cell obstacle';
+                    } else {
+                        node.element.className = 'cell';
+                    }
+                }
+            }
+            
+            updateMetrics();
+            document.getElementById('pathLength').textContent = '0';
+        }
+        
+        // Reset everything
+        function resetEverything() {
+            initGrid();
+        }
+        
+        // Clear paths only
+        function clearPaths() {
+            resetSearch();
+        }
+        
+        // Update metrics
+        function updateMetrics() {
+            document.getElementById('exploredCount').textContent = closedSet.length;
+            document.getElementById('frontierCount').textContent = openSet.length;
+        }
+        
+        // Update status message
+        function updateStatus(message, color) {
+            const statusEl = document.getElementById('statusMessage');
+            statusEl.innerHTML = `<i class="fa-regular fa-circle-info"></i> <span style="color: ${color}">${message}</span>`;
+        }
+        
+        // Initialize
+        initGrid();
+        
+        // Event listeners
+        document.getElementById('startBtn').addEventListener('click', startSearch);
+        document.getElementById('stepBtn').addEventListener('click', stepSearch);
+        document.getElementById('resetBtn').addEventListener('click', resetEverything);
+        document.getElementById('clearBtn').addEventListener('click', clearPaths);
+    </script>
+</body>
+</html>
